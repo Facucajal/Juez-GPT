@@ -1,120 +1,139 @@
-// src/hooks/usePoseDetection.js
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as posedetection from '@tensorflow-models/pose-detection'
 import * as tf from '@tensorflow/tfjs'
 import '@tensorflow/tfjs-backend-webgl'
 import '@tensorflow/tfjs-backend-webgpu'
-// import '@tensorflow/tfjs-backend-wasm'
 
-import { syncCanvasToVideo } from '../utils/syncCanvasToVideo'
+const emptyMetrics = { fps: 0, inferenceMs: 0, tensors: 0 }
 
+// TensorFlow comparte backend. Al cambiar de cámara esperamos a que termine
+// la sesión anterior, incluso si React ya desmontó el componente.
+let previousSession = Promise.resolve()
 
+class BackendError extends Error {}
 
-export const usePoseDetection = (
+async function selectBackend(signal) {
+  for (const name of ['webgpu', 'webgl']) {
+    if (signal.aborted) return
+    try {
+      if (await tf.setBackend(name)) {
+        await tf.ready()
+        return
+      }
+    } catch (error) {
+      console.warn('Backend no disponible', name, error)
+    }
+  }
+  throw new BackendError('No se pudo iniciar WebGPU ni WebGL.')
+}
+
+function nextFrame(signal) {
+  return new Promise((resolve) => {
+    const id = requestAnimationFrame((timestamp) => {
+      signal.removeEventListener('abort', cancel)
+      resolve(timestamp)
+    })
+    function cancel() {
+      cancelAnimationFrame(id)
+      resolve(null)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+}
+
+export function usePoseDetection(
   webcamRef,
-  canvasRef,
   onPoseDetected,
-  { onFps, targetFps = 24 } = {}
-) => {
-  // Mantener callbacks estables sin re-crear el detector
-  const onPoseDetectedRef = useRef(onPoseDetected)
-  const onFpsRef = useRef(onFps)
-  useEffect(() => { onPoseDetectedRef.current = onPoseDetected }, [onPoseDetected])
-  useEffect(() => { onFpsRef.current = onFps }, [onFps])
+  { enabled = true, debug = false, targetFps = 24 } = {},
+) {
+  const latest = useRef({ onPoseDetected, debug })
+  const [state, setState] = useState({
+    status: 'idle',
+    error: '',
+    metrics: emptyMetrics,
+  })
 
   useEffect(() => {
-    let sized = false
-    let detector = null
-    let busy = false
-    let rafId = 0
-    let lastFrameTs = performance.now()
-    let lastInferTs = 0
-    const targetMs = 1000 / targetFps
-    let cancelled = false
+    latest.current = { onPoseDetected, debug }
+  }, [onPoseDetected, debug])
 
-    const setIfAvailable = async (name) => {
-      try {
-        await tf.setBackend(name)
-        await tf.ready()
-        return tf.getBackend() === name
-      } catch { return false }
+  useEffect(() => {
+    if (!enabled) {
+      setState({ status: 'idle', error: '', metrics: emptyMetrics })
+      return
     }
+    const controller = new AbortController()
+    const { signal } = controller
+    setState({ status: 'loading', error: '', metrics: emptyMetrics })
 
-    const pickBestBackend = async () => {
-      const order = ['webgpu', 'webgl'/*, 'wasm'*/]  // activa 'wasm' si lo importaste
-      for (const b of order) {
-        if (await setIfAvailable(b)) return b
-      }
-      return tf.getBackend()
-    }
+    async function run() {
+      if (signal.aborted) return
+      await selectBackend(signal)
+      if (signal.aborted) return
 
-    const run = async () => {
-      // (Opcional) liberar texturas WebGL más agresivamente para evitar acumulación
-      try { tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD', 0) } catch { }
+      const detector = await posedetection.createDetector(posedetection.SupportedModels.MoveNet, {
+        modelType: posedetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
+      })
+
       try {
-        const chosen = await pickBestBackend()
-        console.log('TFJS backend:', chosen)
+        if (signal.aborted) return
+        setState({ status: 'ready', error: '', metrics: emptyMetrics })
+        let windowStart = performance.now()
+        let frames = 0
+        let lastInference = -Infinity
+        let hadPose = false
+        let inferenceMs = 0
+        while (!signal.aborted) {
+          const timestamp = await nextFrame(signal)
+          if (signal.aborted) break
 
-        detector = await posedetection.createDetector(
-          posedetection.SupportedModels.MoveNet,
-          { modelType: posedetection.movenet.modelType.SINGLEPOSE_LIGHTNING }
-        )
-      } catch (e) {
-        console.error('Fallo inicializando TF/Detector:', e)
-        return // no sigas si falló
-      }
-
-
-
-      const loop = async (t) => {
-        if (cancelled) return
-
-        // ✅ "now" definido siempre al comienzo y visible en todo el loop
-        const now = t ?? performance.now()
-
-        try {
           const video = webcamRef.current?.video
-          if (video && video.readyState === 4) {
-            if (!sized && video.videoWidth && video.videoHeight) {
-              sized = syncCanvasToVideo(webcamRef, canvasRef)
+          if (video?.readyState >= 2 && video.videoWidth && video.videoHeight) {
+            if (timestamp - lastInference >= 1000 / targetFps) {
+              lastInference = timestamp
+              const start = performance.now()
+              const poses = await detector.estimatePoses(video)
+              if (signal.aborted || video !== webcamRef.current?.video) continue
+              inferenceMs = performance.now() - start
+              frames++
+              const points = poses[0]?.keypoints ?? []
+              latest.current.onPoseDetected(points, video)
+              hadPose = points.length > 0
             }
-
-            // FPS del loop
-            const fps = 1000 / (now - lastFrameTs)
-            lastFrameTs = now
-            onFpsRef.current?.(Math.round(fps))
-
-            // Limitar inferencias y evitar solaparlas
-            if (!busy && now - lastInferTs >= targetMs) {
-              busy = true
-              lastInferTs = now
-              try {
-                const poses = await detector.estimatePoses(video)
-                if (poses?.length) onPoseDetectedRef.current?.(poses[0].keypoints)
-              } finally {
-                busy = false
-              }
-            }
+          } else if (hadPose) {
+            latest.current.onPoseDetected([], video)
+            hadPose = false
           }
-        } catch (e) {
-          console.warn('Fallo en loop de detección:', e)
-          // por las dudas, si falló en medio de una inferencia:
-          busy = false
+
+          const now = performance.now()
+          const elapsed = now - windowStart
+          if (elapsed >= 1000) {
+            const metrics = {
+              fps: Math.round((frames * 1000) / elapsed),
+              inferenceMs: latest.current.debug && frames ? Math.round(inferenceMs) : 0,
+              tensors: latest.current.debug ? tf.memory().numTensors : 0,
+            }
+            setState({ status: 'ready', error: '', metrics })
+            frames = 0
+            windowStart = now
+          }
         }
-
-        rafId = requestAnimationFrame(loop)
+      } finally {
+        detector.dispose()
       }
-
-      rafId = requestAnimationFrame(loop)
     }
 
-    run()
+    previousSession = previousSession.then(run).catch((cause) => {
+      if (signal.aborted) return
+      console.error('Error de detección', cause)
+      const error =
+        cause instanceof BackendError
+          ? cause.message
+          : 'Falló la carga del modelo o la detección. Volvé a intentarlo.'
+      setState({ status: 'error', error, metrics: emptyMetrics })
+    })
+    return () => controller.abort()
+  }, [webcamRef, enabled, targetFps])
 
-    // Cleanup completo
-    return () => {
-      cancelled = true
-      if (rafId) cancelAnimationFrame(rafId)
-      try { detector?.dispose?.() } catch { }
-    }
-  }, [webcamRef, canvasRef, targetFps]) // 👈 dependencias mínimas
+  return state
 }

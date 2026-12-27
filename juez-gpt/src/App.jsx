@@ -1,102 +1,145 @@
-import React, { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import CameraView from './components/CameraView/CameraView'
-import { usePoseDetection } from './hooks/usePoseDetection'
-import { drawKeypointsAndSkeleton, drawLegsOverlay } from './utils/drawUtils'
-import { detectSquat } from './exercices/squat'
-import './styles/App.scss'
 import FooterBar from './components/FooterBar/FooterBar'
+import { usePoseDetection } from './hooks/usePoseDetection'
+import { drawLegsOverlay } from './utils/drawUtils'
+import { detectSquat } from './exercises/squat'
+import { TRACKING_NOTICE_MS } from './config/pose'
+import './styles/App.scss'
 
-function App() {
+const debug = import.meta.env.DEV && new URLSearchParams(location.search).has('debug')
+
+function Session({ facingMode, reps, setReps, show, setShow, restart }) {
   const webcamRef = useRef(null)
   const canvasRef = useRef(null)
-
-  const [reps, setReps] = useState(0)
-  const [lastPosition, setLastPosition] = useState('up')
-  const lastPositionRef = useRef('up')
-
-  // cámara: 'user' (frontal) o 'environment' (trasera)
-  const [facingMode, setFacingMode] = useState('user')
-  const mirrored = facingMode === 'user'
-
-  const [showKeyPoints, setshowKeyPoints] = useState(true)
-  const showedKeyPoints = showKeyPoints === true;
-
-  // HUD
-  const [fps, setFps] = useState(0)
+  const position = useRef(null)
+  const [prepared, setPrepared] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [cameraError, setCameraError] = useState('')
   const [angle, setAngle] = useState(null)
-  const [legsDetected, setLegsDetected] = useState(false)
+  const mirrored = facingMode === 'user'
+  const videoConstraints = useMemo(
+    () => ({ facingMode, width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } }),
+    [facingMode],
+  )
 
-  const videoConstraints = useMemo(() => ({
-    facingMode,
-    width: { ideal: 640 },   // estable y rápido en móviles
-    height: { ideal: 360 },
-    frameRate: { ideal: 30 },
-  }), [facingMode])
-
-
-  const updateLastPosition = (pos) => {
-    lastPositionRef.current = pos
-    setLastPosition(pos)
-  }
-
-  const changeShowKeyPoints = () => {
-    setshowKeyPoints(prev => (prev === true ? false : true))
-  }
-
-  const toggleCamera = () => {
-    setFacingMode(prev => (prev === 'user' ? 'environment' : 'user'))
-  }
-
-  const onReset = () => {
-    setReps(0)
-    updateLastPosition('up')
+  function clear() {
     const c = canvasRef.current
-    if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height)
+    c?.getContext('2d')?.clearRect(0, 0, c.width, c.height)
   }
-
-  usePoseDetection(webcamRef, canvasRef, (keypoints) => {
-
-    // Lógica de conteo
-    detectSquat(keypoints, lastPositionRef, updateLastPosition, setReps, setAngle, setLegsDetected )
-
-    // Dibujo alineado (maneja DPR, espejo y tamaños adentro)
-    if (showedKeyPoints) {
-      drawLegsOverlay(webcamRef, canvasRef, keypoints, angle, { mirrored })
+  function reset() {
+    position.current = null
+    setPrepared(false)
+    setReps(0)
+    setAngle(null)
+    clear()
+  }
+  const { status, error, metrics } = usePoseDetection(
+    webcamRef,
+    (points) => {
+      const state = detectSquat(points, position.current, performance.now())
+      position.current = state
+      if (state.completed) setReps((n) => n + 1)
+      setPrepared(state.phase !== 'unknown')
+      const current = state.angle
+      setAngle(current)
+      if (show) drawLegsOverlay(webcamRef, canvasRef, points, current, { mirrored })
+    },
+    { enabled: ready && !cameraError, debug },
+  )
+  const failure = cameraError || error
+  const tracking = !failure && angle !== null
+  const [warn, setWarn] = useState(false)
+  useEffect(() => {
+    if (tracking || status !== 'ready') {
+      setWarn(false)
+      return
     }
-    else {
-      // limpiar el canvas por si quedó algo dibujado
-      const c = canvasRef.current
-      if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height)
-    }
-  }, { onFps: setFps, targetFps: 24 })
-
+    const timer = setTimeout(() => setWarn(true), TRACKING_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [tracking, status])
+  const message = !ready
+    ? 'Esperando la cámara…'
+    : status !== 'ready'
+      ? 'Cargando el detector…'
+      : !tracking
+        ? warn
+          ? 'Mostrá la cadera, las rodillas y los tobillos.'
+          : ''
+        : !prepared
+          ? 'Ponete de pie para empezar.'
+          : ''
   return (
     <div className="app-container">
-      {/* HUD */}
       <div className="hud">
-        <span className={`status-dot ${legsDetected ? 'ok' : 'no'}`} />
-        <span className="angle-chip">{angle != null ? `${angle}°` : '--°'}</span>
-        <span className="fps-badge">{fps} FPS</span>
+        <span className={'status-dot ' + (tracking ? 'ok' : 'no')} />
+        <span className="angle-chip">{tracking ? angle : '--'}°</span>
+        <span className="fps-badge">{metrics.fps} FPS</span>
       </div>
-
       <div className="reps-counter">
         Repeticiones: <span>{reps}</span>
       </div>
-      <CameraView
-        webcamRef={webcamRef}
-        canvasRef={canvasRef}
-        mirrored={mirrored}
-        videoConstraints={videoConstraints}
-        webcamKey={facingMode}
-      />
+      {debug && (
+        <div className="diagnostics">
+          {metrics.inferenceMs} ms · {metrics.tensors} tensores
+        </div>
+      )}
+      {failure ? (
+        <div className="notice" role="alert">
+          {failure}
+          <button onClick={() => restart(facingMode)}>Reintentar</button>
+        </div>
+      ) : (
+        <>
+          <CameraView
+            webcamRef={webcamRef}
+            canvasRef={canvasRef}
+            mirrored={mirrored}
+            videoConstraints={videoConstraints}
+            webcamKey={facingMode}
+            onReady={() => setReady(true)}
+            onError={setCameraError}
+          />
+          {message && (
+            <div className="notice" role="status">
+              {message}
+            </div>
+          )}
+        </>
+      )}
       <FooterBar
-        onToggleCamera={toggleCamera}
-        onReset={onReset}
-        showedKeyPoints={showedKeyPoints}
-        onChangeShowKeyPoints={changeShowKeyPoints}
+        onToggleCamera={() => restart(mirrored ? 'environment' : 'user')}
+        onReset={reset}
+        showedKeyPoints={show}
+        onChangeShowKeyPoints={() => {
+          clear()
+          setShow(!show)
+        }}
       />
     </div>
   )
 }
 
-export default App
+export default function App() {
+  const [reps, setReps] = useState(0)
+  const [show, setShow] = useState(true)
+  const [camera, setCamera] = useState({ mode: 'user', id: 0 })
+  const [hidden, setHidden] = useState(document.hidden)
+  useEffect(() => {
+    const sync = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [])
+  if (hidden) return null
+  return (
+    <Session
+      key={camera.id}
+      facingMode={camera.mode}
+      reps={reps}
+      setReps={setReps}
+      show={show}
+      setShow={setShow}
+      restart={(mode) => setCamera((prev) => ({ mode, id: prev.id + 1 }))}
+    />
+  )
+}

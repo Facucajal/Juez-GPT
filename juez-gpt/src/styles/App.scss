@@ -1,4 +1,6 @@
-body, html, #root {
+body,
+html,
+#root {
   margin: 0;
   padding: 0;
   background: linear-gradient(135deg, #0f0f0f, #1a1a1a);
@@ -43,43 +45,55 @@ canvas {
   z-index: 20;
   padding: 10px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(255,255,255,0.15);
-  background: rgba(0,0,0,0.45);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(0, 0, 0, 0.45);
   color: #fff;
   font-weight: 600;
   backdrop-filter: blur(6px);
   cursor: pointer;
 }
 
-.cam-toggle:hover { background: rgba(0,0,0,0.6); }
+.cam-toggle:hover {
+  background: rgba(0, 0, 0, 0.6);
+}
 
 .hud {
   position: absolute;
-  top: 12px; 
+  top: 12px;
   right: 20px;
-  display: flex; gap: 10px; align-items: center;
+  display: flex;
+  gap: 10px;
+  align-items: center;
   z-index: 12;
 }
 
 .status-dot {
-  width: 14px; height: 14px; border-radius: 50%;
-  background: #ff4d4f; border: 2px solid rgba(255,255,255,0.6);
-  box-shadow: 0 0 10px rgba(255,77,79,0.5);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 10px rgba(255, 77, 79, 0.5);
 }
 .status-dot.ok {
-  background: #16e087; box-shadow: 0 0 10px rgba(22,224,135,0.5);
+  background: #16e087;
+  box-shadow: 0 0 10px rgba(22, 224, 135, 0.5);
 }
 
-.angle-chip, .fps-badge {
+.angle-chip,
+.fps-badge {
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(0,0,0,0.5);
-  border: 1px solid rgba(255,255,255,0.15);
-  color: #fff; font-weight: 700;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-weight: 700;
   backdrop-filter: blur(6px);
 }
-.fps-badge { color: #0f0; font-variant-numeric: tabular-nums; }
-
+.fps-badge {
+  color: #0f0;
+  font-variant-numeric: tabular-nums;
+}
 
 @media (max-width: 768px) {
   .reps-counter {
@@ -90,12 +104,63 @@ canvas {
     border-radius: 10px;
   }
 
-//   .camera-container {
-//     max-width: 100vw;   /* llena el ancho del móvil */
-//   }
+  //   .camera-container {
+  //     max-width: 100vw;   /* llena el ancho del móvil */
+  //   }
 
-//   .app-container {
-//     flex-direction: column;
-//     padding: 10px;
-//   }
+  //   .app-container {
+  //     flex-direction: column;
+  //     padding: 10px;
+  //   }
+}
+.notice,
+.diagnostics {
+  position: absolute;
+  z-index: 15;
+  background: #101010df;
+  border-radius: 12px;
+  padding: 12px;
+  text-align: center;
+}
+.notice {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(90%, 380px);
+}
+.notice button {
+  display: block;
+  margin: 12px auto 0;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 8px;
+  color: #111;
+  background: #16e087;
+}
+.diagnostics {
+  top: 60px;
+  right: 10px;
+}
+@media (max-width: 480px) {
+  .reps-counter {
+    left: 8px;
+    top: 21px;
+    padding: 0;
+    font-size: 14px;
+  }
+  .hud {
+    right: 8px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .fb-btn {
+    flex-direction: column;
+    font-size: 12px;
+    padding: 6px;
+    gap: 3px;
+  }
+  .footer-actions {
+    gap: 5px;
+    padding: 6px;
+  }
 }
