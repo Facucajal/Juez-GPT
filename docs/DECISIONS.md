@@ -7,4 +7,4 @@
 - Desmontar la sesión oculta para liberar cámara y detector. Conservar el total en memoria.
 
 ## Corrección de seguimiento
-El reinicio inmediato del Sprint 01 descartaba ciclos durante oclusiones. Ahora se conserva la fase hasta 750 ms desde la última lectura válida sin estimar ángulos. La advertencia espera 500 ms desde el primer fotograma perdido. Son parámetros experimentales en src/config/pose.js.
+El reinicio inmediato del Sprint 01 descartaba ciclos durante oclusiones. Ahora se conserva la fase hasta 750 ms desde la última lectura válida sin estimar ángulos. La advertencia espera 500 ms desde el primer fotograma perdido. Son parámetros experimentales en src/config/pose.ts.

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { StrictMode, act, createElement } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDetector } from '@tensorflow-models/pose-detection'
+import { createDetector, type PoseDetector, type Pose } from '@tensorflow-models/pose-detection'
 import { usePoseDetection } from '../hooks/usePoseDetection'
 
 vi.mock('@tensorflow/tfjs-backend-webgpu', () => ({}))
@@ -18,33 +18,46 @@ vi.mock('@tensorflow-models/pose-detection', () => ({
   movenet: { modelType: { SINGLEPOSE_LIGHTNING: 'lightning' } },
 }))
 
-const video = { readyState: 4, videoWidth: 640, videoHeight: 480 }
+const video = document.createElement('video')
+Object.defineProperties(video, {
+  readyState: { value: 4 },
+  videoWidth: { value: 640 },
+  videoHeight: { value: 480 },
+})
 const webcamRef = { current: { video } }
-const frames = new Map()
-let root
-let model
-let container
+const frames = new Map<number, FrameRequestCallback>()
+let root: Root
+let model: ReturnType<typeof mockDetector>
+let container: HTMLDivElement
+type OnPose = Parameters<typeof usePoseDetection>[1]
+function mockDetector() {
+  return {
+    estimatePoses: vi.fn<PoseDetector['estimatePoses']>().mockResolvedValue([]),
+    dispose: vi.fn(),
+    reset: vi.fn(),
+  } satisfies PoseDetector
+}
 
-function deferred() {
-  let resolve
-  const promise = new Promise((done) => {
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
     resolve = done
   })
   return { promise, resolve }
 }
 
-function Probe({ onPose }) {
+function Probe({ onPose }: { onPose: OnPose }) {
   const { status } = usePoseDetection(webcamRef, onPose, { enabled: true })
   return status
 }
 
-async function render(onPose) {
+async function render(onPose: OnPose) {
   await act(async () => {
     root.render(createElement(StrictMode, null, createElement(Probe, { onPose })))
   })
 }
 
-async function tick(time) {
+async function tick(time: number) {
   await act(async () => {
     for (const [id, callback] of [...frames]) {
       frames.delete(id)
@@ -56,13 +69,13 @@ async function tick(time) {
 beforeEach(() => {
   let nextId = 1
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.stubGlobal('requestAnimationFrame', (callback) => {
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     frames.set(nextId, callback)
     return nextId++
   })
-  vi.stubGlobal('cancelAnimationFrame', (id) => frames.delete(id))
-  model = { estimatePoses: vi.fn().mockResolvedValue([]), dispose: vi.fn() }
-  createDetector.mockReset().mockResolvedValue(model)
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+  model = mockDetector()
+  vi.mocked(createDetector).mockReset().mockResolvedValue(model)
   container = document.createElement('div')
   root = createRoot(container)
 })
@@ -91,8 +104,8 @@ describe('usePoseDetection under StrictMode', () => {
   })
 
   it('disposes a model that finishes loading after unmount', async () => {
-    const loading = deferred()
-    createDetector.mockReturnValueOnce(loading.promise)
+    const loading = deferred<PoseDetector>()
+    vi.mocked(createDetector).mockReturnValueOnce(loading.promise)
     await render(vi.fn())
     expect(createDetector).toHaveBeenCalledTimes(1)
     await act(async () => root.unmount())
@@ -102,7 +115,7 @@ describe('usePoseDetection under StrictMode', () => {
   })
 
   it('never overlaps inferences or publishes late results', async () => {
-    const pending = deferred()
+    const pending = deferred<Pose[]>()
     model.estimatePoses.mockReturnValueOnce(pending.promise)
     const onPose = vi.fn()
     await render(onPose)
@@ -110,7 +123,7 @@ describe('usePoseDetection under StrictMode', () => {
     await tick(performance.now() + 2000)
     expect(model.estimatePoses).toHaveBeenCalledTimes(1)
     await act(async () => root.unmount())
-    await act(async () => pending.resolve([{ keypoints: [{}] }]))
+    await act(async () => pending.resolve([{ keypoints: [{ x: 1, y: 1 }] }]))
     expect(onPose).not.toHaveBeenCalled()
     expect(model.dispose).toHaveBeenCalledTimes(1)
     expect(frames.size).toBe(0)

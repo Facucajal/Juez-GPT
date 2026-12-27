@@ -1,6 +1,6 @@
 # Verificación
 
-Desde juez-gpt/ ejecutar `npm run lint`, `npm test` y `npm run build`. Usar `npm run format` para aplicar Prettier. Vitest simula puntos, cámara, fotogramas y TensorFlow. La compilación genera dist/ con base /Juez-GPT/.
+Desde juez-gpt/ ejecutar `npm run typecheck`, `npm run lint`, `npm test` y `npm run build`. Usar `npm run format` para aplicar Prettier. Vitest simula puntos, cámara, fotogramas y TensorFlow. La compilación genera dist/ con base /Juez-GPT/.
 
 ## Prueba física pendiente
 

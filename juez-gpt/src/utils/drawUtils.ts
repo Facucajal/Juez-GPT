@@ -1,6 +1,7 @@
-import { MIN_CONFIDENCE, DOWN } from '../config/pose.js'
-import { getAngle } from './mathUtils.js'
-import { syncCanvasToVideo } from './syncCanvasToVideo.js'
+import { MIN_CONFIDENCE, DOWN } from '../config/pose'
+import type { WebcamRef, CanvasRef, Keypoint } from '../types'
+import { getAngle } from './mathUtils'
+import { syncCanvasToVideo } from './syncCanvasToVideo'
 
 const legConnections = ['left', 'right'].flatMap((side) => [
   [side + '_hip', side + '_knee'],
@@ -19,22 +20,33 @@ const connections = [
   ['left_hip', 'right_hip'],
 ]
 
-function draw(webcamRef, canvasRef, keypoints, angle, mirrored, legsOnly) {
+function draw(
+  webcamRef: WebcamRef,
+  canvasRef: CanvasRef,
+  keypoints: readonly Keypoint[],
+  angle: number | null,
+  mirrored: boolean,
+  legsOnly: boolean,
+) {
   const canvas = canvasRef.current
   const ctx = canvas?.getContext('2d')
-  if (!ctx) return
+  if (!ctx || !canvas) return
   const ready = syncCanvasToVideo(webcamRef, canvasRef)
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   if (!ready || !keypoints?.length) return
 
-  const points = new Map()
+  const points = new Map<string, Pick<Keypoint, 'x' | 'y'>>()
   ctx.fillStyle = 'red'
   for (const point of keypoints) {
-    if (!(point?.score > MIN_CONFIDENCE) || !Number.isFinite(point.x) || !Number.isFinite(point.y))
+    if (
+      !((point?.score ?? 0) > MIN_CONFIDENCE) ||
+      !Number.isFinite(point.x) ||
+      !Number.isFinite(point.y)
+    )
       continue
-    if (legsOnly && !legNames.has(point.name)) continue
+    if (legsOnly && (!point.name || !legNames.has(point.name))) continue
     const x = mirrored ? canvas.width - point.x : point.x
-    points.set(point.name, { x, y: point.y })
+    if (point.name) points.set(point.name, { x, y: point.y })
     ctx.beginPath()
     ctx.arc(x, point.y, 4, 0, Math.PI * 2)
     ctx.fill()
@@ -42,7 +54,11 @@ function draw(webcamRef, canvasRef, keypoints, angle, mirrored, legsOnly) {
 
   ctx.lineWidth = 2
   ctx.strokeStyle =
-    legsOnly && Number.isFinite(angle) ? (angle < DOWN ? 'orange' : 'green') : 'lime'
+    legsOnly && angle !== null && Number.isFinite(angle)
+      ? angle < DOWN
+        ? 'orange'
+        : 'green'
+      : 'lime'
   ctx.beginPath()
   for (const [a, b] of legsOnly ? legConnections : connections) {
     const start = points.get(a)
@@ -61,21 +77,27 @@ function draw(webcamRef, canvasRef, keypoints, angle, mirrored, legsOnly) {
     const ankle = points.get(side + '_ankle')
     if (!knee || !hip || !ankle) continue
     const value = getAngle(hip, knee, ankle)
-    if (!Number.isFinite(value)) continue
+    if (value === null || !Number.isFinite(value)) continue
     ctx.fillStyle = value < DOWN ? 'red' : 'green'
     ctx.fillText('Ángulo: ' + value.toFixed(1) + '°', knee.x + 10, knee.y - 10)
   }
 }
 
-export function drawLegsOverlay(webcamRef, canvasRef, keypoints, angle, { mirrored = true } = {}) {
+export function drawLegsOverlay(
+  webcamRef: WebcamRef,
+  canvasRef: CanvasRef,
+  keypoints: readonly Keypoint[],
+  angle: number | null,
+  { mirrored = true } = {},
+) {
   draw(webcamRef, canvasRef, keypoints, angle, mirrored, true)
 }
 
 export function drawKeypointsAndSkeleton(
-  webcamRef,
-  canvasRef,
-  keypoints,
-  angle,
+  webcamRef: WebcamRef,
+  canvasRef: CanvasRef,
+  keypoints: readonly Keypoint[],
+  angle: number | null,
   { mirrored = true } = {},
 ) {
   draw(webcamRef, canvasRef, keypoints, angle, mirrored, false)

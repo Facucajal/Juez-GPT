@@ -3,8 +3,16 @@ import * as posedetection from '@tensorflow-models/pose-detection'
 import * as tf from '@tensorflow/tfjs'
 import '@tensorflow/tfjs-backend-webgl'
 import '@tensorflow/tfjs-backend-webgpu'
+import type { RefObject } from 'react'
+import type Webcam from 'react-webcam'
+import type { Keypoint } from '../types'
 
 const emptyMetrics = { fps: 0, inferenceMs: 0, tensors: 0 }
+interface DetectorState {
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  error: string
+  metrics: typeof emptyMetrics
+}
 
 // TensorFlow comparte backend. Al cambiar de cámara esperamos a que termine
 // la sesión anterior, incluso si React ya desmontó el componente.
@@ -12,7 +20,7 @@ let previousSession = Promise.resolve()
 
 class BackendError extends Error {}
 
-async function selectBackend(signal) {
+async function selectBackend(signal: AbortSignal) {
   for (const name of ['webgpu', 'webgl']) {
     if (signal.aborted) return
     try {
@@ -27,8 +35,8 @@ async function selectBackend(signal) {
   throw new BackendError('No se pudo iniciar WebGPU ni WebGL.')
 }
 
-function nextFrame(signal) {
-  return new Promise((resolve) => {
+function nextFrame(signal: AbortSignal) {
+  return new Promise<number | null>((resolve) => {
     const id = requestAnimationFrame((timestamp) => {
       signal.removeEventListener('abort', cancel)
       resolve(timestamp)
@@ -42,12 +50,12 @@ function nextFrame(signal) {
 }
 
 export function usePoseDetection(
-  webcamRef,
-  onPoseDetected,
+  webcamRef: RefObject<Pick<Webcam, 'video'> | null>,
+  onPoseDetected: (points: Keypoint[], video: HTMLVideoElement | null | undefined) => void,
   { enabled = true, debug = false, targetFps = 24 } = {},
 ) {
   const latest = useRef({ onPoseDetected, debug })
-  const [state, setState] = useState({
+  const [state, setState] = useState<DetectorState>({
     status: 'idle',
     error: '',
     metrics: emptyMetrics,
@@ -85,10 +93,10 @@ export function usePoseDetection(
         let inferenceMs = 0
         while (!signal.aborted) {
           const timestamp = await nextFrame(signal)
-          if (signal.aborted) break
+          if (signal.aborted || timestamp === null) break
 
           const video = webcamRef.current?.video
-          if (video?.readyState >= 2 && video.videoWidth && video.videoHeight) {
+          if (video && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
             if (timestamp - lastInference >= 1000 / targetFps) {
               lastInference = timestamp
               const start = performance.now()

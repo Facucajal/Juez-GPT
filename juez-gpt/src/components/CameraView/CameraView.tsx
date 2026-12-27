@@ -1,7 +1,18 @@
 import Webcam from 'react-webcam'
+import type { WebcamRef, CanvasRef } from '../../types'
 import './CameraView.scss'
 
-const cameraMessages = {
+interface CameraViewProps {
+  webcamRef: WebcamRef
+  canvasRef: CanvasRef
+  mirrored: boolean
+  videoConstraints: MediaTrackConstraints
+  webcamKey: string
+  onReady: () => void
+  onError: (message: string) => void
+}
+
+const cameraMessages: Record<string, string> = {
   NotAllowedError: 'Permití el acceso a la cámara en el navegador y volvé a intentar.',
   NotFoundError: 'No encontramos una cámara. Conectá una y volvé a intentar.',
   NotReadableError: 'No pudimos iniciar la cámara. Cerrá otras apps que la estén usando.',
@@ -17,12 +28,13 @@ function CameraView({
   webcamKey,
   onReady,
   onError,
-}) {
-  const reportError = (error) => {
-    onError(cameraMessages[error?.name ?? error] ?? 'No se pudo acceder a la cámara.')
+}: CameraViewProps) {
+  const reportError = (error: string | DOMException) => {
+    const name = typeof error === 'string' ? error : error.name
+    onError(cameraMessages[name] ?? 'No se pudo acceder a la cámara.')
   }
 
-  function watchStream(stream) {
+  function watchStream(stream: MediaStream) {
     stream.getVideoTracks()[0]?.addEventListener(
       'ended',
       () => {

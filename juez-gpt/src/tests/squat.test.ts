@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { detectSquat } from '../exercises/squat'
 
-function leg(degrees, side = 'left', score = 1) {
+import type { Keypoint, SquatState } from '../types'
+
+function leg(degrees: number, side = 'left', score = 1) {
   const radians = (degrees * Math.PI) / 180
   return [
     { name: side + '_hip', x: 1, y: 0, score },
@@ -10,8 +12,8 @@ function leg(degrees, side = 'left', score = 1) {
   ]
 }
 
-function analyze(...frames) {
-  let state
+function analyze(...frames: Keypoint[][]) {
+  let state: SquatState | undefined
   let reps = 0
   for (const [i, frame] of frames.entries()) {
     state = detectSquat(frame, state, i * 50)
@@ -42,7 +44,7 @@ describe('detectSquat', () => {
 
   const collapsed = leg(170)
   Object.assign(collapsed[2], { x: 0, y: 0 })
-  it.each([
+  it.each<[string, Keypoint[]]>([
     ['missing pose', []],
     ['missing ankle', leg(170).slice(0, 2)],
     ['insufficient confidence', leg(170, 'left', 0.5)],

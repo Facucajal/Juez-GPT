@@ -1,6 +1,6 @@
 # Juez-GPT
 
-Contador experimental de sentadillas en el navegador con React, MoveNet Lightning y TensorFlow.js. Procesa la cámara localmente. La carga inicial del modelo requiere conexión.
+Contador experimental de sentadillas en el navegador con React, TypeScript, MoveNet Lightning y TensorFlow.js. Procesa la cámara localmente. La carga inicial del modelo requiere conexión.
 
 ## Desarrollo
 
@@ -23,3 +23,7 @@ El criterio es geométrico y experimental. La perspectiva afecta la medición. T
 - [Arquitectura](docs/ARCHITECTURE.md) y [decisiones](docs/DECISIONS.md)
 - [Pruebas](docs/TESTING.md) y [cambios](docs/CHANGELOG.md)
 - [Roadmap](docs/ROADMAP.md) y [Sprint 01](docs/sprints/sprint-01/PROGRESS.md)
+
+## Publicación manual
+
+El flujo de GitHub Actions en .github/workflows/pages.yml verifica el código y publica únicamente juez-gpt/dist. Para ejecutarlo, el archivo debe llegar a la rama predeterminada y el repositorio debe usar GitHub Actions como origen de Pages. Lanzar el flujo manualmente desde Actions cuando se quiera publicar. La base de Vite es /Juez-GPT/.

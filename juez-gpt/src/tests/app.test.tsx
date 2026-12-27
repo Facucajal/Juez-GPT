@@ -1,22 +1,36 @@
 // @vitest-environment jsdom
-import { act } from 'react'
-import { createRoot } from 'react-dom/client'
+import { act, type ComponentProps } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../App'
-const session = vi.hoisted(() => ({}))
+import type CameraView from '../components/CameraView/CameraView'
+import type { Keypoint, WebcamRef } from '../types'
+
+type Camera = Pick<ComponentProps<typeof CameraView>, 'mirrored' | 'onReady' | 'onError'>
+type Callback = (points: Keypoint[]) => void
+const session = vi.hoisted(() => {
+  function missing(): never {
+    throw new Error('Session not mounted')
+  }
+  return {
+    camera: { onReady: missing, onError: missing, mirrored: false } as Camera,
+    callback: missing as Callback,
+    enabled: false,
+  }
+})
 vi.mock('../components/CameraView/CameraView', () => ({
-  default: (props) => {
+  default: (props: Camera) => {
     session.camera = props
     return null
   },
 }))
 vi.mock('../hooks/usePoseDetection', () => ({
-  usePoseDetection: (_, callback, { enabled }) => {
+  usePoseDetection: (_: WebcamRef, callback: Callback, { enabled }: { enabled: boolean }) => {
     Object.assign(session, { callback, enabled })
     return { metrics: { fps: 0 }, status: enabled ? 'ready' : 'idle' }
   },
 }))
-let root
+let root: Root
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   root = createRoot(document.body.appendChild(document.createElement('div')))
@@ -50,7 +64,7 @@ it('actualiza la preparación aunque el ángulo mostrado siga en 160°', () => {
   move(160.1)
   expect(document.querySelector('[role=status]')).toBeNull()
 })
-function move(...angles) {
+function move(...angles: number[]) {
   for (const a of angles) {
     const radians = (a * Math.PI) / 180
     act(() =>
@@ -65,18 +79,23 @@ function move(...angles) {
     )
   }
 }
+function element(selector: string) {
+  const el = document.querySelector<HTMLElement>(selector)
+  if (!el) throw new Error('Missing element ' + selector)
+  return el
+}
 function count() {
-  return document.querySelector('.reps-counter span').textContent
+  return element('.reps-counter span').textContent
 }
 it('conserva las completas y cancela la pendiente al cambiar de cámara', () => {
   move(170, 70, 170, 70)
-  act(() => document.querySelector('[aria-label="Cambiar cámara"]').click())
+  act(() => element('[aria-label="Cambiar cámara"]').click())
   expect(session.enabled).toBe(false)
   expect(session.camera.mirrored).toBe(false)
   act(() => session.camera.onReady())
   move(170)
   expect(count()).toBe('1')
-  act(() => document.querySelector('[aria-label="Resetear contador"]').click())
+  act(() => element('[aria-label="Resetear contador"]').click())
   move(70, 170)
   expect(count()).toBe('0')
 })
@@ -84,7 +103,7 @@ it('detiene la detección al perder la cámara y permite reintentar', () => {
   move(170, 80, 170, 80)
   act(() => session.camera.onError('Desconectada'))
   expect(session.enabled).toBe(false)
-  act(() => document.querySelector('[role="alert"] button').click())
+  act(() => element('[role="alert"] button').click())
   act(() => session.camera.onReady())
   expect(session.enabled).toBe(true)
   move(170)
@@ -95,10 +114,14 @@ it('demora el aviso de pérdida y lo cancela al recuperar las piernas', () => {
   try {
     move(175, 58)
     act(() => session.callback([]))
-    act(() => vi.advanceTimersByTime(499))
+    act(() => {
+      vi.advanceTimersByTime(499)
+    })
     expect(document.querySelector('[role=status]')).toBeNull()
-    act(() => vi.advanceTimersByTime(1))
-    expect(document.querySelector('[role=status]').textContent).toContain('cadera')
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(element('[role=status]').textContent).toContain('cadera')
     move(175)
     expect(count()).toBe('1')
     expect(document.querySelector('[role=status]')).toBeNull()

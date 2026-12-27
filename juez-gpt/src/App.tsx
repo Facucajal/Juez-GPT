@@ -7,16 +7,30 @@ import { detectSquat } from './exercises/squat'
 import { TRACKING_NOTICE_MS } from './config/pose'
 import './styles/App.scss'
 
+import type { Dispatch, SetStateAction } from 'react'
+import type Webcam from 'react-webcam'
+import type { SquatState } from './types'
+
+type FacingMode = 'environment' | 'user'
+interface SessionProps {
+  facingMode: FacingMode
+  reps: number
+  setReps: Dispatch<SetStateAction<number>>
+  show: boolean
+  setShow: (value: boolean) => void
+  restart: (mode: FacingMode) => void
+}
+
 const debug = import.meta.env.DEV && new URLSearchParams(location.search).has('debug')
 
-function Session({ facingMode, reps, setReps, show, setShow, restart }) {
-  const webcamRef = useRef(null)
-  const canvasRef = useRef(null)
-  const position = useRef(null)
+function Session({ facingMode, reps, setReps, show, setShow, restart }: SessionProps) {
+  const webcamRef = useRef<Webcam>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const position = useRef<SquatState>(null)
   const [prepared, setPrepared] = useState(false)
   const [ready, setReady] = useState(false)
   const [cameraError, setCameraError] = useState('')
-  const [angle, setAngle] = useState(null)
+  const [angle, setAngle] = useState<number | null>(null)
   const mirrored = facingMode === 'user'
   const videoConstraints = useMemo(
     () => ({ facingMode, width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } }),
@@ -123,7 +137,7 @@ function Session({ facingMode, reps, setReps, show, setShow, restart }) {
 export default function App() {
   const [reps, setReps] = useState(0)
   const [show, setShow] = useState(true)
-  const [camera, setCamera] = useState({ mode: 'user', id: 0 })
+  const [camera, setCamera] = useState<{ mode: FacingMode; id: number }>({ mode: 'user', id: 0 })
   const [hidden, setHidden] = useState(document.hidden)
   useEffect(() => {
     const sync = () => setHidden(document.hidden)

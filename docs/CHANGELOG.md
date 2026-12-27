@@ -6,3 +6,6 @@
 
 ## Corrección de oclusiones breves
 Se conserva la fase hasta 750 ms, se demora el aviso central y se excluye test-data/ de Git. Vitest incluye cortes antes y después de detectar profundidad y pausas sin fotogramas.
+
+## Sprint 02
+Cliente y pruebas en TypeScript estricto. El build ejecuta typecheck antes de Vite. Se agregó un flujo manual de GitHub Pages.

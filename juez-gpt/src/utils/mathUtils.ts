@@ -1,5 +1,12 @@
-export function getAngle(a, b, c) {
-  if (![a, b, c].every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))) return null
+type Point = { x: number; y: number }
+type InputPoint = Partial<Point> | null | undefined
+
+function isPoint(p: InputPoint): p is Point {
+  return Number.isFinite(p?.x) && Number.isFinite(p?.y)
+}
+
+export function getAngle(a: InputPoint, b: InputPoint, c: InputPoint): number | null {
+  if (!isPoint(a) || !isPoint(b) || !isPoint(c)) return null
   const x = a.x - b.x,
     y = a.y - b.y,
     u = c.x - b.x,

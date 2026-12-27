@@ -1,7 +1,18 @@
-import React from 'react'
 import './FooterBar.scss'
 
-function FooterBar({ onToggleCamera, onReset, showedKeyPoints, onChangeShowKeyPoints }) {
+interface FooterBarProps {
+  onToggleCamera: () => void
+  onReset: () => void
+  showedKeyPoints: boolean
+  onChangeShowKeyPoints: () => void
+}
+
+function FooterBar({
+  onToggleCamera,
+  onReset,
+  showedKeyPoints,
+  onChangeShowKeyPoints,
+}: FooterBarProps) {
   return (
     <div className="footer-bar">
       <div className="footer-blur" />
