@@ -27,3 +27,11 @@ El criterio es geométrico y experimental. La perspectiva afecta la medición. T
 ## Publicación manual
 
 El flujo de GitHub Actions en .github/workflows/pages.yml verifica el código y publica únicamente juez-gpt/dist. Para ejecutarlo, el archivo debe llegar a la rama predeterminada y el repositorio debe usar GitHub Actions como origen de Pages. Lanzar el flujo manualmente desde Actions cuando se quiera publicar. La base de Vite es /Juez-GPT/.
+
+## Diagnóstico y reproducción
+
+Abrí [la versión con diagnóstico](https://facucajal.github.io/Juez-GPT/?debug), tocá **Grabar** y quedate de pie hasta que veas el número de muestras. Podés plegar el panel para entrenar. Tocá **Detener** y **Exportar JSON** antes de cerrar o recargar. La captura se detiene a las 3.000 inferencias.
+
+El archivo contiene coordenadas, confianza, tiempos relativos, estado, ángulos, repeticiones y datos del detector. Se descarga localmente, sin audio ni imágenes. Guardalo en test-data/ en la raíz del repositorio, excluido de Git.
+
+Desde juez-gpt/ ejecutá `npm run replay -- ../test-data/sesion.json` con el nombre de tu archivo. Compara la fase, el ángulo y la marca de repetición de cada muestra. Las diferencias se indican en milisegundos desde el inicio y generan código de salida 1. Los totales acumulan las repeticiones de todos los segmentos grabados. La comparación valida la reproducción del algoritmo, no la calidad deportiva del movimiento.

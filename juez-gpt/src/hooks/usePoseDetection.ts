@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import * as posedetection from '@tensorflow-models/pose-detection'
-import * as tf from '@tensorflow/tfjs'
-import '@tensorflow/tfjs-backend-webgl'
-import '@tensorflow/tfjs-backend-webgpu'
+import { createMoveNetDetector } from '../core/pose/MoveNetDetector'
+import { BackendError, type PoseDetectorFactory } from '../core/pose/PoseDetector'
 import type { RefObject } from 'react'
 import type Webcam from 'react-webcam'
 import type { Keypoint } from '../types'
 
-const emptyMetrics = { fps: 0, inferenceMs: 0, tensors: 0 }
+const emptyMetrics = { fps: 0, inferenceMs: 0, tensors: 0, backend: '', model: '' }
+interface DetectionOptions {
+  enabled?: boolean
+  debug?: boolean
+  targetFps?: number
+  createDetector?: PoseDetectorFactory
+}
 interface DetectorState {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error: string
@@ -17,23 +21,6 @@ interface DetectorState {
 // TensorFlow comparte backend. Al cambiar de cámara esperamos a que termine
 // la sesión anterior, incluso si React ya desmontó el componente.
 let previousSession = Promise.resolve()
-
-class BackendError extends Error {}
-
-async function selectBackend(signal: AbortSignal) {
-  for (const name of ['webgpu', 'webgl']) {
-    if (signal.aborted) return
-    try {
-      if (await tf.setBackend(name)) {
-        await tf.ready()
-        return
-      }
-    } catch (error) {
-      console.warn('Backend no disponible', name, error)
-    }
-  }
-  throw new BackendError('No se pudo iniciar WebGPU ni WebGL.')
-}
 
 function nextFrame(signal: AbortSignal) {
   return new Promise<number | null>((resolve) => {
@@ -52,7 +39,12 @@ function nextFrame(signal: AbortSignal) {
 export function usePoseDetection(
   webcamRef: RefObject<Pick<Webcam, 'video'> | null>,
   onPoseDetected: (points: Keypoint[], video: HTMLVideoElement | null | undefined) => void,
-  { enabled = true, debug = false, targetFps = 24 } = {},
+  {
+    enabled = true,
+    debug = false,
+    targetFps = 24,
+    createDetector = createMoveNetDetector,
+  }: DetectionOptions = {},
 ) {
   const latest = useRef({ onPoseDetected, debug })
   const [state, setState] = useState<DetectorState>({
@@ -76,16 +68,12 @@ export function usePoseDetection(
 
     async function run() {
       if (signal.aborted) return
-      await selectBackend(signal)
-      if (signal.aborted) return
-
-      const detector = await posedetection.createDetector(posedetection.SupportedModels.MoveNet, {
-        modelType: posedetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
-      })
+      const detector = await createDetector(signal)
 
       try {
         if (signal.aborted) return
-        setState({ status: 'ready', error: '', metrics: emptyMetrics })
+        const info = { backend: detector.backend, model: detector.model }
+        setState({ status: 'ready', error: '', metrics: { ...emptyMetrics, ...info } })
         let windowStart = performance.now()
         let frames = 0
         let lastInference = -Infinity
@@ -100,11 +88,10 @@ export function usePoseDetection(
             if (timestamp - lastInference >= 1000 / targetFps) {
               lastInference = timestamp
               const start = performance.now()
-              const poses = await detector.estimatePoses(video)
+              const points = await detector.estimate(video)
               if (signal.aborted || video !== webcamRef.current?.video) continue
               inferenceMs = performance.now() - start
               frames++
-              const points = poses[0]?.keypoints ?? []
               latest.current.onPoseDetected(points, video)
               hadPose = points.length > 0
             }
@@ -117,9 +104,10 @@ export function usePoseDetection(
           const elapsed = now - windowStart
           if (elapsed >= 1000) {
             const metrics = {
+              ...info,
               fps: Math.round((frames * 1000) / elapsed),
               inferenceMs: latest.current.debug && frames ? Math.round(inferenceMs) : 0,
-              tensors: latest.current.debug ? tf.memory().numTensors : 0,
+              tensors: latest.current.debug ? (detector.tensorCount?.() ?? 0) : 0,
             }
             setState({ status: 'ready', error: '', metrics })
             frames = 0
@@ -141,7 +129,7 @@ export function usePoseDetection(
       setState({ status: 'error', error, metrics: emptyMetrics })
     })
     return () => controller.abort()
-  }, [webcamRef, enabled, targetFps])
+  }, [webcamRef, enabled, targetFps, createDetector])
 
   return state
 }

@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "format": "prettier --write src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "replay": "node scripts/replay.mjs"
   },
   "dependencies": {
     "@tensorflow-models/pose-detection": "^2.1.3",

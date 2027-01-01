@@ -1,0 +1,52 @@
+.pose-debug {
+  position: fixed;
+  top: 56px;
+  right: 8px;
+  z-index: 14;
+  max-width: calc(100vw - 16px);
+  max-height: max(44px, calc(100dvh - 164px));
+  overflow-y: auto;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: #101010eb;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    line-height: 40px;
+  }
+  strong,
+  .weak {
+    color: #ffc477;
+  }
+  p {
+    margin: 4px 0;
+  }
+  table {
+    width: 100%;
+    text-align: right;
+    margin: 6px 0;
+    border-block: 1px solid #ffffff38;
+  }
+  th:first-child {
+    text-align: left;
+    font-weight: 500;
+  }
+  .debug-actions {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 8px;
+    min-height: 40px;
+    background: #16e087;
+    color: #111;
+  }
+  button:disabled {
+    opacity: 0.55;
+  }
+}
