@@ -1,67 +1,29 @@
 # Juez-GPT
 
-# 🤸‍♂️ Contador de Sentadillas con TensorFlow.js
+Contador experimental de sentadillas en el navegador con React, TypeScript, MoveNet Lightning y TensorFlow.js. Procesa la cámara localmente. La carga inicial del modelo requiere conexión.
 
-Este proyecto es una aplicación web desarrollada con React y TensorFlow.js que utiliza la cámara del dispositivo para detectar sentadillas en tiempo real. Muestra visualmente los puntos clave del cuerpo, el esqueleto y un contador de repeticiones válido.
+## Desarrollo
 
----
+Con Node.js 22.12+ o 24 y npm, desde la raíz del repositorio ejecutá
 
-## 🚀 Características
-
-- Detección de poses usando el modelo **MoveNet (Lightning)**
-- Visualización en tiempo real de puntos y esqueleto sobre el video
-- Cálculo del ángulo de la pierna para validar sentadillas
-- Contador automático de repeticiones válidas
-- Compatible con desktop y dispositivos móviles
-- Soporte para modo oscuro 🌙
-
----
-
-## 🧠 Tecnologías usadas
-
-- [React](https://react.dev/)
-- [TensorFlow.js](https://www.tensorflow.org/js)
-- [@tensorflow-models/pose-detection](https://github.com/tensorflow/tfjs-models/tree/master/pose-detection)
-- [Vite](https://vitejs.dev/)
-- [react-webcam](https://www.npmjs.com/package/react-webcam)
-
----
-
-## 🖥️ Instalación
-
-1. Cloná el repositorio:
-
-git clone https://github.com/Facucajal/Juez-GPT.git
-cd nombre-del-repo
-
-2. Instalá dependencias:
-
-npm install
-
-3. Ejecutá el proyecto en modo desarrollo:
-
+```powershell
+cd juez-gpt
+npm ci
 npm run dev
+```
 
-4. Abrí en tu navegador: http://localhost:5173
+Abrí la URL que imprime Vite, normalmente http://localhost:5173/Juez-GPT/. Para el diagnóstico agregá `?debug`. La cámara necesita localhost o HTTPS.
 
----
+Permití el acceso, mostrá cadera, rodilla y tobillo y empezá de pie. El contador exige un ángulo superior a 160°, luego inferior a 90° y finalmente superior a 160°. El contador conserva la fase hasta 750 ms desde la última medición válida. El aviso aparece tras 500 ms sin seguimiento. Superar la tolerancia, ocultar la pestaña o cambiar de cámara interrumpe el ciclo y conserva las repeticiones completas. Recargar borra el total.
 
-## 📱 Uso
-Aceptá los permisos de cámara.
+El criterio es geométrico y experimental. La perspectiva afecta la medición. Todavía falta validación con personas y dispositivos reales.
 
-Realizá una sentadilla delante del dispositivo.
+## Desarrollo y seguimiento
 
-El contador se incrementará cuando el ángulo de la pierna pase de arriba (ángulo > 160°) a abajo (ángulo < 90°) y vuelva.
+- [Arquitectura](docs/ARCHITECTURE.md) y [decisiones](docs/DECISIONS.md)
+- [Pruebas](docs/TESTING.md) y [cambios](docs/CHANGELOG.md)
+- [Roadmap](docs/ROADMAP.md) y [Sprint 01](docs/sprints/sprint-01/PROGRESS.md)
 
-## 📂 Estructura recomendada
-```bash
+## Publicación manual
 
-src/
-├── components/
-│   └── CameraView.jsx
-├── exercises/
-│   └── squat.js
-├── styles/
-│   └── styles.scss
-├── App.jsx
-└── main.jsx
+El flujo de GitHub Actions en .github/workflows/pages.yml verifica el código y publica únicamente juez-gpt/dist. Para ejecutarlo, el archivo debe llegar a la rama predeterminada y el repositorio debe usar GitHub Actions como origen de Pages. Lanzar el flujo manualmente desde Actions cuando se quiera publicar. La base de Vite es /Juez-GPT/.
